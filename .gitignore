@@ -1,0 +1,27 @@
+# Build artifacts
+build/
+out/
+*.obj
+*.o
+*.a
+*.lib
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+
+# IDE & Editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Runtime & local files
+imgui.ini
+*.log
+*.tmp
+参考图片/
+AndroidIMGUI/
+AGENTS.md
