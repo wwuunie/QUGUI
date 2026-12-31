@@ -2,9 +2,9 @@
 
 基于 **Dear ImGui (v1.93.2 WIP)** 底层重构并开源的现代 C++ UI 框架。
 
-我在保留 Dear ImGui 原生即时模式易用性与零依赖架构的前提下，从底层重写了渲染管线、几何曲线、弹性动效与触摸手势系统，将 **GPU 实时光学液态玻璃（Optical Liquid Glass）**、**G2 连续曲率圆角**、**文件夹式标签栏**、**大标题收缩** 以及 **原生级移动端惯性手势** 引入 C++ UI 开发。
+在保留 Dear ImGui 原生即时模式易用性与零依赖架构的前提下，从底层重写渲染管线、几何曲线、弹性动效与触摸手势系统，将 **GPU 实时光学液态玻璃（Optical Liquid Glass）**、**G2 连续曲率圆角**、**文件夹式标签栏**、**大标题收缩** 以及 **原生级移动端惯性手势** 引入 C++ UI 开发。
 
-如果你希望在桌面端或 Android 端直接获得更现代的光学质感与流畅交互，可以前往 **[Releases](https://github.com/wwuunie/QUGUI/releases)** 下载免安装 Windows 体验包直接运行，也欢迎提 Issue 或 PR。
+如需在桌面端或 Android 端直接体验现代光学质感与流畅交互，可前往 **[Releases](https://github.com/wwuunie/QUGUI/releases)** 下载免安装 Windows 成品直接运行，欢迎提 Issue 或 PR。
 
 ---
 
