@@ -2831,6 +2831,19 @@ struct ImGuiNavBarItem
     inline ImGuiNavBarItem& SetBadgeVisible(bool show) { BadgeShow = show; return *this; }
 };
 
+typedef int ImGuiToggleFlags;       // -> enum ImGuiToggleFlags_
+
+enum ImGuiToggleFlags_
+{
+    ImGuiToggleFlags_None               = 0,
+    ImGuiToggleFlags_LabelLeft          = 1 << 0,   // Place label on the left of the switch capsule
+    ImGuiToggleFlags_LabelRight         = 1 << 1,   // Place label on the right of the switch capsule (default, matches Checkbox)
+    ImGuiToggleFlags_AlignRight         = 1 << 2,   // Fill available row width: label on left, capsule switch flush right (iOS Settings row)
+    ImGuiToggleFlags_AccentTheme        = 1 << 3,   // Use current theme accent (ImGuiCol_SliderGrab) instead of iOS / Twin Green (#34C759)
+    ImGuiToggleFlags_NoDrag             = 1 << 4,   // Click/tap only (disable horizontal scrub-drag gesture)
+    ImGuiToggleFlags_NoGlass            = 1 << 5,   // Keep thumb crisp opaque snow-white even when pressed/dragged
+};
+
 typedef int ImGuiDrawerSide;        // -> enum ImGuiDrawerSide_
 typedef int ImGuiDrawerFlags;       // -> enum ImGuiDrawerFlags_
 
@@ -2981,6 +2994,15 @@ namespace ImGui
     // - Spring-gliding active pill indicator with click + interactive scrub drag & Optical Liquid Glass lens on press.
     IMGUI_API bool          SegmentedRadio(const char* label, int* v, const char* const items[], int items_count, const ImVec2& size_arg = ImVec2(0.0f, 0.0f));
     IMGUI_API bool          SegmentedRadio(const char* label, int* v, const char* items_separated_by_zeros, const ImVec2& size_arg = ImVec2(0.0f, 0.0f));
+
+    // iOS 26 / Twin Liquid Capsule Toggle Switch (core widget; preserves ImGui::Checkbox untouched!):
+    // - Capsule track with smooth spring color blend (iOS Green #34C759 / Twin Green500 on ON, translucent slate on OFF, or custom active_col).
+    // - Supports both click/tap toggle AND iOS horizontal scrub-drag across the capsule with live color preview, velocity stretch & rubber-band over-drag.
+    // - Rests on a clean Snow-White (#FFFFFF) elevated capsule thumb; on press/drag swells into a crystal Snell's Law Optical Liquid Glass droplet!
+    IMGUI_API bool          ToggleSwitch(const char* label, bool* v, ImGuiToggleFlags flags = ImGuiToggleFlags_None, const ImVec2& size_arg = ImVec2(0.0f, 0.0f), ImU32 active_col = 0);
+    IMGUI_API bool          Toggle(const char* label, bool* v, ImGuiToggleFlags flags = ImGuiToggleFlags_None, const ImVec2& size_arg = ImVec2(0.0f, 0.0f), ImU32 active_col = 0);
+    IMGUI_API bool          ToggleSwitchFlags(const char* label, int* flags, int flags_value, ImGuiToggleFlags toggle_flags = ImGuiToggleFlags_None);
+    IMGUI_API bool          ToggleSwitchFlags(const char* label, unsigned int* flags, unsigned int flags_value, ImGuiToggleFlags toggle_flags = ImGuiToggleFlags_None);
 
     // Core Title-Bar Gradient & Slide-In/Out Drawer Component (supports frosted gradient-fade header over scrolling content):
     IMGUI_API void          SetNextWindowTitleBarGradient(ImU32 col_top, ImU32 col_bottom, bool horizontal = false, bool floating_over_content = false, float glass_blur = 0.0f, float header_height = 0.0f);

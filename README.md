@@ -32,7 +32,7 @@
 - **大标题收缩 API（`CollapsingLargeTitle` / `BeginCollapsingLargeTitle`）**：可直接用于任意可滚动窗口、子区域或抽屉；滚动时大标题平滑缩入顶部悬浮栏，支持居中 / 左对齐、6 段渐进高斯模糊或光学液态玻璃胶囊、副标题渐隐、下拉弹性放大、右上角固定按钮与点击回顶。
 - **原生悬浮层（`BeginFloating` / `FloatingCircleButton` / `FloatingPillButton`）**：零外框、间隙穿透点击与滚轮、0 帧跟随宿主拖拽缩放、免疫宿主滚动。
 - **抽屉与液态玻璃弹窗**：`BeginDrawer` 支持渐进模糊顶栏、手势下拉关闭与可配置弹出比例；`BeginPopupModal` 默认升级为毛玻璃圆角卡片，支持“从触发点展开、关闭返回触发点”。
-- **导航栏与窗口动效**：内置 `SegmentedRadio`、带角标的 `NavBar` / `FloatingNavBar`、macOS 神奇效果最小化/还原（`SetWindowGenieMinimized`）、标题栏自定义控件（`BeginTitleBar` / `EndTitleBar`）与开箱即用的 `BeginMacWindow`。
+- **导航栏、胶囊开关与窗口动效**：内置 iOS 26 风格胶囊开关（`ToggleSwitch` / `Toggle` / `ToggleSwitchFlags`，支持点击与水平拖拽切换、静止纯白胶囊按压光学液态化与 `AlignRight` 设置行布局）、`SegmentedRadio`、带角标的 `NavBar` / `FloatingNavBar`、macOS 神奇效果最小化/还原（`SetWindowGenieMinimized`）、标题栏自定义控件（`BeginTitleBar` / `EndTitleBar`）与开箱即用的 `BeginMacWindow`。
 - **控件/文字扭曲与字号自适应测量**：支持 `PushFx` / `PushWarp`（含点击逆映射）、文字斜体/渐变/描边/阴影/逐字动画，并提供脱离 `PushFont` 的字号精确测量 API（`CalcTextWidth` / `CalcTextSizeEx` / `MeasureTextMetrics`）。
 
 ### 4. 移动端触摸手势、惯性滚动与 HiDPI 自适应
@@ -53,6 +53,13 @@
 ---
 
 ## 新增底层 API 示例
+
+### iOS 26 风格胶囊开关
+```cpp
+static bool wifi = true, glass = true;
+ImGui::ToggleSwitch("Wi-Fi", &wifi, ImGuiToggleFlags_AlignRight);
+ImGui::Toggle("Liquid Glass", &glass, ImGuiToggleFlags_AlignRight | ImGuiToggleFlags_AccentTheme);
+```
 
 ### 大标题收缩
 ```cpp

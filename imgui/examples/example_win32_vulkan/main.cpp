@@ -477,6 +477,7 @@ int main(int, char**)
         {
             static float f = 0.0f;
             static int counter = 0;
+            static bool ios_switch = true;
 
             ImGui::Begin("Hello, world! (Vulkan)");                 // Create a window called "Hello, world!" and append into it.
 
@@ -484,6 +485,7 @@ int main(int, char**)
             ImGui::Checkbox("XQU FX Studio", &show_fx_studio);
             ImGui::Checkbox("Demo Window", &show_demo_window);      // Edit bools storing our window open/close state
             ImGui::Checkbox("Another Window", &show_another_window);
+            ImGui::ToggleSwitch("iOS Capsule Switch", &ios_switch);
 
             ImGui::SliderFloat("float", &f, 0.0f, 1.0f);            // Edit 1 float using a slider from 0.0f to 1.0f
             ImGui::ColorEdit3("clear color", (float*)&clear_color); // Edit 3 floats representing a color

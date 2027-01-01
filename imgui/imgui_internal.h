@@ -2603,6 +2603,33 @@ struct ImGuiFxSegmentedState
     ImGuiFxSegmentedState() { memset((void*)this, 0, sizeof(*this)); HoveredIdx = -1; }
 };
 
+struct ImGuiFxToggleState
+{
+    ImGuiID         ID;
+    float           PosVal;         // Spring-animated toggle progress [0 = OFF, 1 = ON]
+    float           PosVel;
+    float           ColorVal;       // Spring-animated active track color blend [0..1]
+    float           ColorVel;
+    float           PressVal;       // Spring-animated press / Liquid Glass inflation [0..1]
+    float           PressVel;
+    float           HoverVal;       // Hover light-scatter & subtle thumb lift [0..1]
+    float           HoverVel;
+    float           OverdragVal;    // Elastic horizontal over-drag displacement (px)
+    float           OverdragVel;
+    float           CrossYVal;      // Subtle vertical buoyant follow while scrubbing (px)
+    float           CrossYVel;
+    ImVec2          PressStartPos;  // Pointer position at press start
+    float           StartVal;       // PosVal snapshot at press start
+    float           DragTargetPos;  // Clamped live scrub progress [0..1]
+    bool            WasHeld;        // Previous frame held state (to commit scrub on release)
+    bool            DragMoved;      // Exceeded horizontal drag threshold -> scrub mode
+    bool            Settled;
+    int             LastFrameTouched;
+    int             LastFrameUpdated;
+
+    ImGuiFxToggleState() { memset((void*)this, 0, sizeof(*this)); }
+};
+
 struct ImGuiFxTabSlideState
 {
     ImGuiID         ID;
@@ -2884,6 +2911,7 @@ struct ImGuiFxContext
     ImPool<ImGuiFxColorState>       ColorStates;
     ImPool<ImGuiFxSliderState>      SliderStates;
     ImPool<ImGuiFxSegmentedState>   SegmentedStates;
+    ImPool<ImGuiFxToggleState>      ToggleStates;
     ImPool<ImGuiFxTabSlideState>    TabSlideStates;
     ImPool<ImGuiFxPopupSlideState>  PopupSlideStates;
     ImPool<ImGuiFxWindowState>      WindowStates;
@@ -2892,6 +2920,7 @@ struct ImGuiFxContext
     ImGuiStorage                    ColorMap;
     ImGuiStorage                    SliderMap;
     ImGuiStorage                    SegmentedMap;
+    ImGuiStorage                    ToggleMap;
     ImGuiStorage                    TabSlideMap;
     ImGuiStorage                    PopupSlideMap;
     ImGuiStorage                    WindowMap;
@@ -2942,6 +2971,7 @@ struct ImGuiFxContext
         ColorStates.Clear();
         SliderStates.Clear();
         SegmentedStates.Clear();
+        ToggleStates.Clear();
         TabSlideStates.Clear();
         PopupSlideStates.Clear();
         WindowStates.Clear();
@@ -2950,6 +2980,7 @@ struct ImGuiFxContext
         ColorMap.Clear();
         SliderMap.Clear();
         SegmentedMap.Clear();
+        ToggleMap.Clear();
         TabSlideMap.Clear();
         PopupSlideMap.Clear();
         WindowMap.Clear();

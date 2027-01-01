@@ -4171,6 +4171,377 @@ bool ImGui::SegmentedRadio(const char* label, int* v, const char* items_separate
     return SegmentedRadio(label, v, ptrs.Data, ptrs.Size, size_arg);
 }
 
+bool ImGui::ToggleSwitch(const char* label, bool* v, ImGuiToggleFlags flags, const ImVec2& size_arg, ImU32 active_col)
+{
+    ImGuiContext& g = *GImGui;
+    const ImGuiStyle& style = g.Style;
+    ImGuiWindow* window = GetCurrentWindow();
+    if (window->SkipItems || v == NULL)
+        return false;
+
+    const ImGuiID id = window->GetID(label);
+    const char* label_end = FindRenderedTextEnd(label);
+    const ImVec2 label_size = CalcTextSize(label, label_end, false);
+    const bool has_label = (label_size.x > 0.0f);
+    const float u = FxGetUiScale();
+
+    // iOS 26 / Twin capsule-in-capsule proportions (exact even height -> exact concentric G2 pill curvature)
+    const float default_h = floorf(ImClamp(g.FontSize + style.FramePadding.y * 1.4f, 26.0f * u, 30.0f * u) * 0.5f + 0.5f) * 2.0f;
+    const float default_w = floorf(default_h * 1.96f + 0.5f);
+    ImVec2 track_sz = CalcItemSize(size_arg, default_w, default_h);
+    track_sz.y = floorf(ImMax(track_sz.y, 16.0f * u) * 0.5f + 0.5f) * 2.0f;
+    track_sz.x = floorf(ImMax(track_sz.x, track_sz.y * 1.48f) + 0.5f);
+
+    const bool align_right = (flags & ImGuiToggleFlags_AlignRight) != 0;
+    const bool label_left  = align_right || ((flags & ImGuiToggleFlags_LabelLeft) != 0 && (flags & ImGuiToggleFlags_LabelRight) == 0);
+    const float row_h = ImMax(track_sz.y, label_size.y);
+    const ImVec2 cursor(floorf(window->DC.CursorPos.x + 0.5f), floorf(window->DC.CursorPos.y + 0.5f));
+
+    float cap_y0 = 0.0f, cap_y1 = g.FontSize;
+    FxGetFontCapInkY(g.Font, g.FontSize, &cap_y0, &cap_y1);
+    const float cap_mid_y = 0.5f * (cap_y0 + cap_y1);
+    const float row_cy = cursor.y + row_h * 0.5f;
+    const float label_y = floorf(row_cy - cap_mid_y + 0.5f);
+    const float track_y = floorf(row_cy - track_sz.y * 0.5f + 0.5f);
+
+    ImRect track_bb;
+    ImRect total_bb;
+    ImVec2 label_pos;
+    float label_clip_max_x = FLT_MAX;
+    if (align_right)
+    {
+        const float min_row_w = track_sz.x + (has_label ? label_size.x + style.ItemInnerSpacing.x : 0.0f);
+        const float row_w = ImMax(GetContentRegionAvail().x, track_sz.x);
+        const float use_w = (row_w >= track_sz.x) ? row_w : min_row_w;
+        const float tx = floorf(cursor.x + use_w - track_sz.x + 0.5f);
+        track_bb = ImRect(ImVec2(tx, track_y), ImVec2(tx + track_sz.x, track_y + track_sz.y));
+        total_bb = ImRect(cursor, ImVec2(track_bb.Max.x, cursor.y + row_h));
+        label_pos = ImVec2(cursor.x, label_y);
+        label_clip_max_x = track_bb.Min.x - style.ItemInnerSpacing.x;
+    }
+    else if (label_left && has_label)
+    {
+        label_pos = ImVec2(cursor.x, label_y);
+        const float tx = floorf(cursor.x + label_size.x + style.ItemInnerSpacing.x + 0.5f);
+        track_bb = ImRect(ImVec2(tx, track_y), ImVec2(tx + track_sz.x, track_y + track_sz.y));
+        total_bb = ImRect(cursor, ImVec2(track_bb.Max.x, cursor.y + row_h));
+    }
+    else
+    {
+        track_bb = ImRect(ImVec2(cursor.x, track_y), ImVec2(cursor.x + track_sz.x, track_y + track_sz.y));
+        label_pos = ImVec2(track_bb.Max.x + style.ItemInnerSpacing.x, label_y);
+        total_bb = ImRect(cursor, ImVec2(track_bb.Max.x + (has_label ? style.ItemInnerSpacing.x + label_size.x : 0.0f), cursor.y + row_h));
+    }
+
+    ItemSize(total_bb, ImMax((row_h - g.FontSize) * 0.5f, 0.0f));
+    if (!ItemAdd(total_bb, id, &total_bb, ImGuiItemFlags_NoLiquid | ImGuiItemFlags_NoColorTransition))
+        return false;
+
+    const float pad = floorf(ImClamp(track_sz.y * 0.11f, 2.5f * u, 3.5f * u) + 0.5f);
+    const float base_th = ImMax(track_sz.y - pad * 2.0f, 8.0f);
+    const float base_tw = ImClamp(track_sz.x * 0.56f, base_th * 1.24f, ImMax(base_th, track_sz.x - pad * 2.0f - 10.0f * u));
+    const float travel = ImMax((track_sz.x - pad * 2.0f) - base_tw, 1.0f);
+
+    bool hovered = false, held = false;
+    const bool pressed = ButtonBehavior(total_bb, id, &hovered, &held, ImGuiButtonFlags_PressedOnClickRelease);
+    if (held)
+        g.Fx.TouchScrollBlockedActiveId = id;
+
+    bool created = false;
+    ImGuiFxToggleState* st = FxGetOrCreateState(g.Fx.ToggleStates, g.Fx.ToggleMap, id, &created);
+    st->LastFrameTouched = g.FrameCount;
+    if (created)
+    {
+        st->ID = id;
+        const float init_v = (*v) ? 1.0f : 0.0f;
+        st->PosVal = init_v;
+        st->ColorVal = init_v;
+        st->DragTargetPos = init_v;
+        st->StartVal = init_v;
+        st->Settled = true;
+    }
+
+    bool value_changed = false;
+    const bool drag_allowed = (flags & ImGuiToggleFlags_NoDrag) == 0;
+    const bool mouse_valid = IsMousePosValid(&g.IO.MousePos);
+    const bool dragging_now = held && g.IO.MouseDown[0] && mouse_valid;
+
+    if (dragging_now && !st->WasHeld)
+    {
+        st->PressStartPos = g.IO.MousePos;
+        st->StartVal = FxClamp01(st->PosVal);
+        st->DragTargetPos = st->StartVal;
+        st->DragMoved = false;
+    }
+
+    float target_pos = (*v) ? 1.0f : 0.0f;
+    float target_color = target_pos;
+    float target_overdrag = 0.0f;
+    const float max_rb = 4.2f * u; // Restrained, subtle Apple-like horizontal end-resistance (never exaggerated!)
+
+    if (dragging_now)
+    {
+        const float dx = g.IO.MousePos.x - st->PressStartPos.x;
+        if (drag_allowed && (st->DragMoved || fabsf(dx) > 4.0f * u))
+        {
+            st->DragMoved = true;
+            const float raw_p = st->StartVal + dx / travel;
+            st->DragTargetPos = FxClamp01(raw_p);
+            target_pos = st->DragTargetPos;
+            // Smooth continuous color gradient following live horizontal drag position [0..1]
+            target_color = st->DragTargetPos;
+            if (raw_p < 0.0f)
+                target_overdrag = -max_rb * tanhf((-raw_p * travel) / (max_rb * 3.8f));
+            else if (raw_p > 1.0f)
+                target_overdrag = +max_rb * tanhf(((raw_p - 1.0f) * travel) / (max_rb * 3.8f));
+        }
+        else
+        {
+            target_pos = (*v) ? 1.0f : 0.0f;
+            target_color = target_pos;
+        }
+    }
+    else
+    {
+        if (st->WasHeld && st->DragMoved)
+        {
+            const bool new_v = (st->DragTargetPos >= 0.5f);
+            if (new_v != *v)
+            {
+                *v = new_v;
+                value_changed = true;
+                MarkItemEdited(id);
+            }
+            st->DragMoved = false;
+        }
+        else if (pressed)
+        {
+            *v = !(*v);
+            value_changed = true;
+            MarkItemEdited(id);
+        }
+        target_pos = (*v) ? 1.0f : 0.0f;
+        target_color = target_pos;
+    }
+    st->WasHeld = dragging_now;
+
+    if (st->LastFrameUpdated != g.FrameCount)
+    {
+        st->LastFrameUpdated = g.FrameCount;
+        const float dt = ImClamp(g.IO.DeltaTime, 1e-4f, 0.1f);
+        const ImGuiSpring pos_sp   = (dragging_now && st->DragMoved) ? ImGuiSpring(620.0f, 0.80f) : ImGuiSpring(460.0f, 0.66f);
+        const ImGuiSpring col_sp   = (dragging_now && st->DragMoved) ? ImGuiSpring(680.0f, 0.92f) : ImGuiSpring(380.0f, 0.92f);
+        const ImGuiSpring press_sp = ImGuiSpring(420.0f, 0.62f);
+        const ImGuiSpring rb_sp    = dragging_now ? ImGuiSpring(480.0f, 0.84f) : ImGuiSpring(300.0f, 0.62f);
+        const bool s1 = FxStepSpring1D(st->PosVal, st->PosVel, target_pos, pos_sp, dt, 1e-3f, 5e-3f);
+        const bool s2 = FxStepSpring1D(st->ColorVal, st->ColorVel, target_color, col_sp, dt, 1e-3f, 5e-3f);
+        const bool s3 = FxStepSpring1D(st->PressVal, st->PressVel, held ? 1.0f : 0.0f, press_sp, dt, 1e-3f, 5e-3f);
+        const bool s4 = FxStepSpring1D(st->HoverVal, st->HoverVel, (hovered || held) ? 1.0f : 0.0f, ImGuiSpring::Crisp(0.22f), dt, 1e-3f, 5e-3f);
+        const bool s5 = FxStepSpring1D(st->OverdragVal, st->OverdragVel, target_overdrag, rb_sp, dt, 0.03f, 0.25f);
+        // Strictly horizontal-only motion: lock vertical offset permanently to 0 (zero up/down wobble!)
+        st->CrossYVal = 0.0f;
+        st->CrossYVel = 0.0f;
+        st->Settled = (s1 && s2 && s3 && s4 && s5);
+    }
+
+    ImDrawList* dl = window->DrawList;
+    const bool is_light = FxColorLuma(GetColorU32(ImGuiCol_WindowBg)) > 0.62f;
+    const float press = ImClamp(st->PressVal, 0.0f, 1.18f);
+    const float press01 = FxClamp01(press);
+    const float hover01 = FxClamp01(st->HoverVal);
+    const float col_t = FxClamp01(st->ColorVal);
+    const float od = st->OverdragVal;
+
+    // Render label BEFORE the Liquid Glass thumb so pressed droplet cleanly overlaps/refracts nearby ink!
+    if (has_label)
+    {
+        if (align_right && label_pos.x + label_size.x > label_clip_max_x)
+        {
+            if (label_clip_max_x > label_pos.x + 4.0f)
+                RenderTextEllipsis(dl, label_pos, ImVec2(label_clip_max_x, cursor.y + row_h), label_clip_max_x, label, label_end, &label_size);
+        }
+        else
+        {
+            RenderText(label_pos, label, label_end);
+        }
+    }
+
+    // Expand clip generously while pressed so the oversized (1.44x track height!) Liquid Glass droplet & shadow never clip!
+    bool pushed_clip = false;
+    if (press01 > 0.01f && (window->Flags & ImGuiWindowFlags_FloatingPassthroughGaps) == 0)
+    {
+        ImRect exp_clip = dl->_ClipRectStack.back();
+        exp_clip.Min.x = ImMin(exp_clip.Min.x, track_bb.Min.x - 24.0f * u);
+        exp_clip.Max.x = ImMax(exp_clip.Max.x, track_bb.Max.x + 24.0f * u);
+        exp_clip.Min.y = ImMin(exp_clip.Min.y, track_bb.Min.y - 20.0f * u);
+        exp_clip.Max.y = ImMax(exp_clip.Max.y, track_bb.Max.y + 20.0f * u);
+        dl->PushClipRect(exp_clip.Min, exp_clip.Max, false);
+        pushed_clip = true;
+    }
+
+    // 1. Capsule Track (strictly horizontal-only subtle elastic reaction + smooth flowing color gradient!)
+    const float track_elong_l = ImMin(od * 0.18f, 0.0f);
+    const float track_elong_r = ImMax(od * 0.18f, 0.0f);
+    const ImRect vis_track(
+        ImVec2(track_bb.Min.x + od * 0.14f + track_elong_l, track_bb.Min.y),
+        ImVec2(track_bb.Max.x + od * 0.14f + track_elong_r, track_bb.Max.y));
+    const float track_r = vis_track.GetHeight() * 0.5f;
+
+    const ImVec4 inactive_c = is_light
+        ? ImVec4(0.471f, 0.471f, 0.502f, 0.28f)
+        : ImVec4(0.471f, 0.471f, 0.502f, 0.38f);
+    ImVec4 active_c;
+    if (active_col != 0)
+        active_c = ColorConvertU32ToFloat4(active_col);
+    else if ((flags & ImGuiToggleFlags_AccentTheme) != 0)
+        active_c = style.Colors[ImGuiCol_SliderGrab];
+    else
+        active_c = is_light
+            ? ImVec4(0.204f, 0.780f, 0.349f, 1.0f)  // iOS Light Green #34C759
+            : ImVec4(0.188f, 0.820f, 0.345f, 1.0f); // iOS Dark Green  #30D158
+
+    const float hover_boost = 0.025f * hover01;
+    auto eval_track_col = [&](float t) -> ImU32
+    {
+        t = FxClamp01(t);
+        ImVec4 c(
+            ImClamp(ImLerp(inactive_c.x, active_c.x, t) + hover_boost, 0.0f, 1.0f),
+            ImClamp(ImLerp(inactive_c.y, active_c.y, t) + hover_boost, 0.0f, 1.0f),
+            ImClamp(ImLerp(inactive_c.z, active_c.z, t) + hover_boost, 0.0f, 1.0f),
+            ImClamp(ImLerp(inactive_c.w, active_c.w, t) + 0.03f * hover01, 0.0f, 1.0f) * style.Alpha);
+        return ColorConvertFloat4ToU32(c);
+    };
+
+    const float mid_grad = 4.0f * col_t * (1.0f - col_t);
+    const int track_v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(vis_track.Min, vis_track.Max, eval_track_col(col_t), track_r, ImDrawFlags_RoundAll);
+    if (mid_grad > 0.02f)
+    {
+        // Flowing left-to-right color gradient across the capsule track during scrub-drag & transition!
+        const ImU32 col_l = eval_track_col(col_t + 0.28f * mid_grad);
+        const ImU32 col_r = eval_track_col(col_t - 0.28f * mid_grad);
+        dl->ShadeVerticesGradient(track_v0, dl->VtxBuffer.Size, ImDrawGradient::Linear(col_l, col_r, 0.0f));
+    }
+
+    const float border_a = ImLerp(is_light ? 22.0f : 26.0f, is_light ? 10.0f : 16.0f, col_t) * style.Alpha;
+    dl->AddRect(vis_track.Min, vis_track.Max,
+                is_light ? IM_COL32(15, 23, 42, (int)(border_a + 0.5f)) : IM_COL32(255, 255, 255, (int)(border_a + 0.5f)),
+                track_r, ImDrawFlags_RoundAll, 1.0f);
+
+    if (style.GlassEnabled && (hover01 > 0.03f || press01 > 0.03f) && mouse_valid)
+        FxDrawCursorLightScatter(dl, vis_track, g.IO.MousePos, ImMax(hover01 * 0.42f, press01 * 0.55f) * style.Alpha, track_r, is_light);
+
+    // 2. Capsule Thumb: Snow-White (#FFFFFF) concentric pill at rest -> harmoniously oversized iOS 26 Optical Liquid Glass droplet on press!
+    //    Balanced golden proportion: pressed height = 1.24x track height (~+3.3px above & below, ~+7px past outer cap) —
+    //    unmistakably larger than the underlying capsule track while staying cohesive with surrounding buttons & rows!
+    const float cur_p = ImClamp(st->PosVal, -0.02f, 1.02f);
+    const float hover_sc = 1.0f + 0.035f * hover01;
+    const float vel_stretch = ImClamp(fabsf(st->PosVel) * 0.018f, 0.0f, 0.08f); // Restrained subtle velocity stretch
+    const float rb_ratio = FxClamp01(fabsf(od) / max_rb);
+    const float pressed_target_h = track_sz.y * 1.24f;                          // Clearly larger than track, cohesive with peer widgets!
+    const float pressed_target_w = ImMax(base_tw * 1.32f, pressed_target_h * 1.38f);
+    const float thumb_w = ImLerp(base_tw * hover_sc, pressed_target_w, press) * (1.0f + vel_stretch + 0.05f * rb_ratio);
+    const float thumb_h = ImLerp(base_th * hover_sc, pressed_target_h, press) * (1.0f - vel_stretch * 0.14f - 0.04f * rb_ratio);
+    const float outward_bias = (2.0f * cur_p - 1.0f) * (track_sz.x * 0.032f) * press01 * (st->DragMoved ? 0.0f : 1.0f);
+    const float vis_travel = ImMax((vis_track.GetWidth() - pad * 2.0f) - base_tw, 1.0f);
+    const float thumb_cx = (vis_track.Min.x + pad + base_tw * 0.5f) + cur_p * vis_travel + od * 0.28f + outward_bias;
+    const float thumb_cy = vis_track.GetCenter().y;
+    const ImRect thumb_bb(thumb_cx - thumb_w * 0.5f, thumb_cy - thumb_h * 0.5f, thumb_cx + thumb_w * 0.5f, thumb_cy + thumb_h * 0.5f);
+    const float thumb_r = thumb_bb.GetHeight() * 0.5f;
+
+    if (style.GlassEnabled)
+    {
+        const float sh_rad = 4.2f + 2.0f * hover01 + 5.8f * press01;
+        const float sh_a = (is_light ? 0.14f : 0.28f) + 0.06f * press01;
+        dl->AddShadowRect(thumb_bb.Min, thumb_bb.Max, IM_COL32(0, 0, 0, (int)(sh_a * style.Alpha * 255.0f + 0.5f)), sh_rad, ImVec2(0.0f, 1.6f + 2.0f * press01), thumb_r, ImDrawFlags_RoundAll);
+    }
+
+    const bool allow_glass = (flags & ImGuiToggleFlags_NoGlass) == 0;
+    const bool use_gpu_glass = style.GlassEnabled && allow_glass && (press01 > 0.015f) && ((g.IO.BackendFlags & ImGuiBackendFlags_RendererHasLiquidGlass) != 0);
+    // Crystal-clear glass lens framing the track cleanly inside its translucent bezel rim!
+    const float white_alpha = allow_glass
+        ? FxClamp01(ImLerp(0.99f, is_light ? 0.14f : 0.08f, press01))
+        : 0.99f;
+
+    if (use_gpu_glass)
+    {
+        ImGuiLiquidGlassParams lp;
+        lp.RectMin = thumb_bb.Min;
+        lp.RectMax = thumb_bb.Max;
+        const float gr = ImMin(thumb_r, ImMin(thumb_bb.GetWidth(), thumb_bb.GetHeight()) * 0.5f);
+        lp.CornerRadii = ImVec4(gr, gr, gr, gr);
+        lp.CornerSmoothing = style.CornerSmoothing;
+        lp.BlurRadius = 0.20f; // Ultra-clear magnifying glass lens!
+        // Calibrated optical bezel matching the +3.3px..+7px glass rim so outer ring stays crisp & clear!
+        lp.RefractionHeight = ImClamp(thumb_bb.GetHeight() * 0.23f, 5.0f, 9.0f);
+        lp.RefractionAmount = ImClamp(thumb_bb.GetHeight() * 0.21f, 5.5f, 8.5f) * press01;
+        lp.DepthEffect = 0.26f * press01;
+        lp.ChromaticAberration = 0.42f * press01;
+        lp.Saturation = 1.28f;
+        lp.LuminanceMapIntensity = is_light ? 0.05f : 0.03f;
+        lp.Brightness = (is_light ? 0.03f : 0.05f) * press01;
+        lp.HighlightAngle = style.GlassHighlightAngle;
+        lp.HighlightFalloff = 1.85f;
+        lp.RimAlpha = (is_light ? 0.94f : 0.95f) * press01;
+        lp.InnerShadowAlpha = (is_light ? 0.12f : 0.10f) * press01;
+        lp.TintColor = ImVec4(1.0f, 1.0f, 1.0f, white_alpha);
+        lp.Opacity = style.Alpha;
+        dl->AddLiquidGlass(lp);
+        if (is_light)
+            dl->AddRect(thumb_bb.Min, thumb_bb.Max, IM_COL32(15, 23, 42, (int)(28.0f * press01 * style.Alpha)), thumb_r, ImDrawFlags_RoundAll, 1.0f);
+    }
+    else
+    {
+        const ImU32 thumb_col = IM_COL32(255, 255, 255, (int)(ImMax(white_alpha, 0.30f) * style.Alpha * 255.0f + 0.5f));
+        dl->AddRectFilled(thumb_bb.Min, thumb_bb.Max, thumb_col, thumb_r, ImDrawFlags_RoundAll);
+        if (press01 > 0.02f && allow_glass)
+            FxDrawGlassHighlightAndSheen(dl, thumb_bb.Min, thumb_bb.Max, thumb_r, (0.76f * press01) * style.Alpha, (0.20f * press01) * style.Alpha, style.GlassHighlightAngle, is_light, ImDrawFlags_RoundAll);
+        else if (is_light)
+            dl->AddRect(thumb_bb.Min, thumb_bb.Max, IM_COL32(15, 23, 42, (int)(26.0f * style.Alpha)), thumb_r, ImDrawFlags_RoundAll, 1.0f);
+    }
+
+    if (pushed_clip)
+        dl->PopClipRect();
+
+    FxItemFlush(window);
+    return value_changed;
+}
+
+bool ImGui::Toggle(const char* label, bool* v, ImGuiToggleFlags flags, const ImVec2& size_arg, ImU32 active_col)
+{
+    return ToggleSwitch(label, v, flags, size_arg, active_col);
+}
+
+bool ImGui::ToggleSwitchFlags(const char* label, int* flags, int flags_value, ImGuiToggleFlags toggle_flags)
+{
+    bool all_on = (*flags & flags_value) == flags_value;
+    bool any_on = (*flags & flags_value) != 0;
+    bool pressed = ToggleSwitch(label, &all_on, toggle_flags);
+    if (pressed)
+    {
+        if (all_on)
+            *flags |= flags_value;
+        else if (any_on)
+            *flags &= ~flags_value;
+    }
+    return pressed;
+}
+
+bool ImGui::ToggleSwitchFlags(const char* label, unsigned int* flags, unsigned int flags_value, ImGuiToggleFlags toggle_flags)
+{
+    bool all_on = (*flags & flags_value) == flags_value;
+    bool any_on = (*flags & flags_value) != 0;
+    bool pressed = ToggleSwitch(label, &all_on, toggle_flags);
+    if (pressed)
+    {
+        if (all_on)
+            *flags |= flags_value;
+        else if (any_on)
+            *flags &= ~flags_value;
+    }
+    return pressed;
+}
+
 //-----------------------------------------------------------------------------
 // [SECTION] iOS 26 / Twin Floating Optical Liquid Glass Bottom Navigation Bar
 //-----------------------------------------------------------------------------
@@ -6212,6 +6583,7 @@ void ImGui::FxNewFrame()
         FxGcStatePool(g.Fx.ColorStates, g.Fx.ColorMap, g.FrameCount);
         FxGcStatePool(g.Fx.SliderStates, g.Fx.SliderMap, g.FrameCount);
         FxGcStatePool(g.Fx.SegmentedStates, g.Fx.SegmentedMap, g.FrameCount);
+        FxGcStatePool(g.Fx.ToggleStates, g.Fx.ToggleMap, g.FrameCount);
         FxGcStatePool(g.Fx.WindowStates, g.Fx.WindowMap, g.FrameCount);
     }
 }
@@ -12553,7 +12925,7 @@ void ImGui::ShowFxDemoWindow(bool* p_open)
             if (Button("Glasense Light")) StyleColorsGlasenseLight();
             Separator();
 
-            Checkbox("Optical Liquid Glass (iOS 26 / Twin)", &style.GlassEnabled);
+            ToggleSwitch("Optical Liquid Glass (iOS 26 / Twin)", &style.GlassEnabled, ImGuiToggleFlags_AlignRight);
             SliderFloat("CornerSmoothing (G2 Squircle)", &style.CornerSmoothing, 0.0f, 1.0f, "%.2f");
             SliderFloat("GlassRefractionHeight (px)", &style.GlassRefractionHeight, 4.0f, 36.0f, "%.1f");
             SliderFloat("GlassRefractionAmount (px)", &style.GlassRefractionAmount, 0.0f, 64.0f, "%.1f");
@@ -12567,7 +12939,7 @@ void ImGui::ShowFxDemoWindow(bool* p_open)
             Checkbox("Smooth Window Resize", &style.SmoothWindowResize);
             Checkbox("Smooth Sliders", &style.SmoothSliders); SameLine();
             Checkbox("Smooth Scroll", &style.SmoothScroll);
-            Checkbox("Touch Mode (Swipe Scroll + Inertia)", &style.TouchMode);
+            ToggleSwitch("Touch Mode (Swipe Scroll + Inertia)", &style.TouchMode, ImGuiToggleFlags_AlignRight | ImGuiToggleFlags_AccentTheme);
             SliderFloat("Uniform ScrollWheelStep (px)", &style.ScrollWheelStep, 24.0f, 160.0f, "%.0f");
             Checkbox("Popup Exit (Back-to-Anchor)", &style.PopupExitAnimation);
 
@@ -12674,6 +13046,20 @@ void ImGui::ShowFxDemoWindow(bool* p_open)
         //---------------------------------------------------------------------
         if (BeginTabItem("Liquid"))
         {
+            TextDisabled("iOS 26 / Twin Capsule Toggle Switch (Click or Scrub-Drag!):");
+            static bool s_tg_wifi = true;
+            static bool s_tg_bt = false;
+            static bool s_tg_glass = true;
+            static bool s_tg_dnd = true;
+            ToggleSwitch("Wi-Fi", &s_tg_wifi, ImGuiToggleFlags_AlignRight);
+            ToggleSwitch("Bluetooth", &s_tg_bt, ImGuiToggleFlags_AlignRight);
+            ToggleSwitch("Optical Liquid Glass (Theme Accent)", &s_tg_glass, ImGuiToggleFlags_AlignRight | ImGuiToggleFlags_AccentTheme);
+            ToggleSwitch("Focus Mode (Custom Violet)", &s_tg_dnd, ImGuiToggleFlags_AlignRight, ImVec2(0, 0), IM_COL32(142, 81, 255, 255));
+            Toggle("Compact Left Label", &s_tg_wifi, ImGuiToggleFlags_LabelLeft);
+            SameLine(0.0f, 16.0f * FxGetUiScale());
+            Toggle("Compact Right Label", &s_tg_bt);
+
+            Separator();
             TextWrapped("Press and drag any widget below: it swells, stretches toward your pointer with tanh damping, glows softly, and springs back on release.");
             Separator();
 
@@ -12921,6 +13307,13 @@ void ImGui::ShowFxDemoWindow(bool* p_open)
             Checkbox("Show Floating '+' FAB & Fused Glass Pill Bar", &s_show_float_widgets);
             SegmentedRadio("##DemoFloatScope", &s_float_scope, float_scope_items, IM_COUNTOF(float_scope_items));
             TextDisabled("Floating clicks: FAB=%d, Pills=%d  (Scroll or drag this window to test 0-lag tracking!)", s_fab_clicks, s_pill_clicks);
+
+            Separator();
+            TextDisabled("iOS 26 Capsule Toggle Switch (Click or Horizontal Scrub-Drag):");
+            static bool s_nav_tg_on = true, s_nav_tg_off = false, s_nav_tg_blue = true;
+            ToggleSwitch("Wi-Fi (iOS Green)", &s_nav_tg_on, ImGuiToggleFlags_AlignRight);
+            ToggleSwitch("Airplane Mode", &s_nav_tg_off, ImGuiToggleFlags_AlignRight);
+            ToggleSwitch("Liquid Optics (Accent Blue)", &s_nav_tg_blue, ImGuiToggleFlags_AlignRight | ImGuiToggleFlags_AccentTheme);
 
             Separator();
             TextDisabled("Segmented Pill Radio (Click or Scrub-Drag!):");
